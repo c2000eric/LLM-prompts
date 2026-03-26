@@ -7,34 +7,7 @@ description: "Use when: 詢問今天公司便當。Use for: DinBenDon 訂便當�
 
 ## 前置步驟：以無痕模式啟動瀏覽器
 
-在所有步驟開始前，必須先使用 `mcp_microsoft_pla_browser_install` 確保 Playwright 已安裝，再以無痕模式啟動瀏覽器以避免舊 Session / Cookie 干擾：
-
-```javascript
-// 使用 mcp_microsoft_pla_browser_run_code 強制以無痕模式開啟新頁面
-() => {
-  // Playwright MCP 啟動時加入 --incognito 參數（Chromium）
-}
-```
-
-> **設定方式**：在 VS Code `settings.json` 或 MCP 設定檔中，將 Playwright MCP 的 `launchOptions` 設定如下，強制每次使用無痕模式：
->
-> ```json
-> "mcp": {
->   "servers": {
->     "playwright": {
->       "type": "stdio",
->       "command": "npx",
->       "args": ["@playwright/mcp@latest"],
->       "env": {},
->       "launchOptions": {
->         "args": ["--incognito"]
->       }
->     }
->   }
-> }
-> ```
->
-> 若 MCP 設定不支援 `launchOptions`，則在每次流程開始時呼叫 `mcp_microsoft_pla_browser_close` 關閉所有現有頁面，再重新 `mcp_microsoft_pla_browser_navigate`，達到清除 Session 的效果。
+在所有步驟開始前，必須先使用 `mcp_microsoft_pla_browser_install` 確保 Playwright 已安裝，每次流程開始時呼叫 `mcp_microsoft_pla_browser_close` 關閉所有現有頁面，再重新 `mcp_microsoft_pla_browser_navigate`，達到清除 Session 的效果。
 
 ## 步驟一：導覽至登入頁並讀取驗證碼
 
@@ -101,8 +74,8 @@ URL: https://dinbendon.net/do/login
     const node = result.singleNodeValue;
     return node ? node.textContent.trim() : '找不到元素';
   };
-  const shop   = getText('/html/body/div[1]/div[2]/div[3]/div[3]/table/tbody/tr/td[1]/table/tbody/tr/td[4]/span');
-  const status = getText('/html/body/div[1]/div[2]/div[3]/div[3]/table/tbody/tr/td[1]/table/tbody/tr/td[5]/span');
+  const shop   = getText('/html/body/div[1]/div[2]/div[3]/div[3]/table/tbody/tr/td[1]/table/tbody/tr[1]/td[4]/span');
+  const status = getText('/html/body/div[1]/div[2]/div[3]/div[3]/table/tbody/tr/td[1]/table/tbody/tr[1]/td[5]/span');
   return `${shop} -- (${status})`;
 }
 ```
