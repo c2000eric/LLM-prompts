@@ -1,79 +1,168 @@
 ---
-name: plantuml-deployment-hld
-description: 'Convert HLD, HLD diagram, Architecture Diagram, system architecture, and deployment architecture requirements into PlantUML Deployment Diagrams. Use when the conversation contains keywords such as HLD, HLD diagram, or Architecture Diagram. Supports reading a specified file or parsing user-pasted text; outputs PlantUML code ready for rendering along with a checklist.'
-argument-hint: 'Provide a file path or paste the architecture description text'
+name: plantuml-architecture-guidelines
+description: 'Use when: user asks to draw, generate, or create a PlantUML architecture diagram following specific conventions. Keywords: PlantUML 架構圖, 架構圖, architecture diagram, PlantUML 群組, package, node, database, cloud, queue, legend, 色碼, arrow color. This skill provides workspace-specific PlantUML architecture diagram conventions for service-level high-level diagrams.'
+argument-hint: 'Provide service groups, persistence components, external APIs, and diagram preferences in JSON or natural language'
 user-invocable: true
 ---
 
-# PlantUML Deployment Diagram Converter
+# PlantUML 架構圖繪製準則
 
-## Objective
-Convert high-level architecture descriptions into PlantUML Deployment Diagrams while preserving nodes, deployment relationships, component placements, and data flows.
+## 簡介
+- **範圍**：限定於此工作區，適用於以 PlantUML 描述服務的高階架構圖
+- **用途**：產生一致性視覺與語法的高階架構圖
 
-## When to Use
-- When the conversation or request contains keywords: HLD, HLD diagram, Architecture Diagram
-- When the user provides system architecture text and needs a quick, maintainable deployment diagram
-- When the user supplies one or more documents and requests a conversion to a diagram
+## 目標產出
+- 符合下列規則的完整 PlantUML 文本（可直接存成 `.puml`）
+- 視覺與語法一致性：服務分組使用 `package`、資料永續性使用 `database`、archive 使用 `artefact`、外部 API 使用 `cloud`、message bus 使用 `queue`
+- 箭頭顏色固定採用指定色碼，並在圖內以 `legend` 說明各組別
 
-## Source and Syntax Basis
-- Prefer generating according to the official PlantUML Deployment Diagram syntax
-- Common elements: node, artifact, component, database, cloud, queue, storage, actor, interface, package
-- Common relationships: --, .., -->, <--, ==, ~~ (with readable labels)
-- Use different arrow colors for different origins; arrow label color should match the arrow
+## 核心符號規則
 
-## Input Mode Determination
-1. If the user provides a readable file path: read the file first.
-2. If the user pastes text directly: parse the pasted text.
-3. If both are provided: decide priority based on the current request; if unclear, ask for clarification.
-4. If information is insufficient: ask for the minimum required fields (nodes, connections, protocol or direction) before generating the diagram.
+| 類型 | PlantUML 語法 | 範例 |
+|------|---------------|------|
+| 群組 (Services 分組) | `package { ... }` 包含 `node` | `package "Ingestion Collectors" { node "EC" as EC }` |
+| 單一服務 | `node "Label\n(detail)" as ALIAS` | `node "ScheduleStation\n(scheduling)" as SCHED` |
+| 資料永續性 | `database "Label" as ALIAS` | `database "Redis\n(RedLock)" as REDIS` |
+| Archive / Sink | `artefact "Label" as ALIAS` | `artefact "Sink Archive" as SINK` |
+| 外部提供者 | `cloud "Label" as ALIAS` | `cloud "Source APIs\n(EC, Iovation)" as SOURCE_APIS` |
+| 訊息總線 / 佇列 | `queue "Label" as ALIAS` | `queue "Foundation Bus" as BUS` |
 
-## Conversion Process
-1. Extract deployment nodes
-- Identify runtime environments and infrastructure (e.g., VMs, Kubernetes, cloud services, databases, message queues, external systems).
+**命名慣例**：
+- `ALIAS` 使用大寫短名（如 `SCHED`、`COLLECTORS`、`REDIS`）
+- 多行標籤使用 `\n` 換行
 
-2. Extract workloads and deployment units
-- Identify services, modules, executables, and container images, mapping them to artifacts or components.
+## 箭頭顏色對應
 
-3. Build node nesting structure
-- Place nodes/cloud/databases as containers according to physical or logical tiers; use multi-layer nesting where needed.
+| 色碼 | 用途 | 範例語法 |
+|------|------|----------|
+| `#2ca02c` | Schedule / publishing（綠） | `BUS -[#2ca02c]-> COLLECTORS` |
+| `#ff7f0e` | Ingestion / API polling（橙） | `COLLECTORS <-[#ff7f0e]- SOURCE_APIS` |
+| `#d62728` | Realtime / streaming（紅） | `STREAM ->[#d62728]- PROCESS` |
+| `#9467bd` | Processing（紫） | `PROCESS -[#9467bd]-> DELIVERY` |
+| `#8c564b` | 定時任務 / Hangfire（棕） | `SCHED -[#8c564b]-> HANGFIRE` |
+| `#7f7f7f` | Delivery / Upload / Archive（灰） | `DELIVERY -[#7f7f7f]-> SINK` |
 
-4. Create connections and annotations
-- Create relationship lines according to communication direction and annotate with protocols or semantic labels (e.g., HTTPS, gRPC, AMQP, ETL).
+**箭頭語法範例**：
+```
+BUS -[#2ca02c]-> COLLECTORS : <color:#2ca02c>publish Schedule Jobs</color>
+COLLECTORS <-[#ff7f0e]- SOURCE_APIS : <color:#ff7f0e>API calls / polling</color>
+```
 
-5. Gap identification
-- If key deployment information is missing, ask clarifying questions before generating the diagram.
+## 決策規則
 
-6. Output PlantUML
-- Produce a complete block from @startuml to @enduml.
-- Keep naming consistent and avoid duplicate aliases.
+### 服務分組策略
+- **同組服務 ≤ 4 個**：每個服務使用獨立 `node`
+- **同組服務 > 4 個**：以單一 `node` 聚合，於標籤列出所有服務名稱
 
-7. Perform quality checks
-- Each major service should have at least one deployment location.
-- Every critical data flow must have a direction or label.
-- No core nodes should be isolated in the diagram.
-- Diagram syntax must be renderable by PlantUML.
+```plantuml
+' 4 個以下：獨立 node
+package "Ingestion Collectors" {
+  node "EC" as EC
+  node "Iovation" as IOVATION
+}
 
-## Output Format
-1. Short summary
-- Provide 3 to 6 lines describing the diagram's logical layers and primary data flows.
+' 超過 4 個：聚合 node
+package "Ingestion Collectors" {
+  node "Collectors\n(EC Iovation OptaFeed RiskDataset Scout IMG)" as COLLECTORS
+}
+```
 
-2. PlantUML code
-- Provide ready-to-use Deployment Diagram code and output a file (for example: HLD_diagram.puml).
+### 模糊處理策略
+- 若不確定某元件屬於哪個群組，回傳澄清問題
+- 可提供兩種輸出模式：**詳細模式**（每服務獨立 node）與**摘要模式**（同組聚合）
 
-3. Missing information and assumptions
-- List information that could not be inferred from the input and state current assumptions.
+## 標準程式碼模板
 
-## Standard Code Template
-@startuml
-left to right direction
-skinparam componentStyle rectangle
+```plantuml
+@startuml ArchitectureDiagram
+title {Diagram Title}
+skinparam componentStyle uml2
 
-' Place node/cloud/database and artifact/component elements here
-' Place connections and labels here
+package "Group Name" {
+  node "Service\n(detail)" as ALIAS
+}
+
+database "Database\n(purpose)" as DB
+artefact "Archive\n(purpose)" as SINK
+cloud "External APIs\n(list)" as EXTERNAL
+queue "Message Bus" as BUS
+
+' Relationships
+ALIAS -[#2ca02c]-> BUS : <color:#2ca02c>action</color>
+
+legend right
+  || High-level Group || Description ||
+  | Group Name | Group purpose |
+endlegend
 
 @enduml
+```
 
-## Follow-up Questions (only when necessary)
-- On which nodes are these services deployed (VMs, K8s, hosts, cloud services)?
-- What are the communication directions and protocols between services?
-- Which systems are external and which belong to the internal platform?
+## 輸入格式
+
+### JSON 格式
+```json
+{
+  "title": "Diagram Title",
+  "groups": {
+    "Trigger Layer": ["ScheduleStation"],
+    "Ingestion Collectors": ["EC", "Iovation", "OptaFeed"]
+  },
+  "persistence": ["Redis", "MongoDB"],
+  "external_apis": ["EC", "Iovation"],
+  "queues": ["Foundation Bus", "Kafka Topics"],
+  "archives": ["Sink Archive"],
+  "include_legend": true,
+  "mode": "detailed"
+}
+```
+
+### 自然語言格式
+```
+請產生 PlantUML 架構圖：
+- 群組：Trigger Layer (ScheduleStation)、Ingestion Collectors (EC, Iovation, OptaFeed)
+- 永續性：Redis, MongoDB
+- 外部 API：EC, Iovation
+- 包含 legend
+```
+
+## 驗收準則（Quality Checks）
+
+- [ ] 圖中包含 `legend` 區塊，說明每個高階群組
+- [ ] 服務分組使用 `package`；資料庫使用 `database`；歸檔使用 `artefact`；外部使用 `cloud`；總線使用 `queue`
+- [ ] 所有互動連線顏色限定於指定 HEX 色碼（`#2ca02c`, `#ff7f0e`, `#d62728`, `#9467bd`, `#8c564b`, `#7f7f7f`）
+- [ ] PlantUML 渲染無語法錯誤（可用 PlantUML CLI / server 測試）
+- [ ] `ALIAS` 命名一致且無重複
+- [ ] 箭頭方向正確表示資料流方向
+
+## 範例 Prompt
+
+### 範例 1：基本輸入
+```
+請依據下列輸入產生 PlantUML 架構圖（遵循 DataCollector 規則）：
+- groups: {"Trigger Layer": ["ScheduleStation"], "Ingestion Collectors": ["EC","Iovation","OptaFeed"]}
+- persistence: ["Redis","MongoDB"]
+- external_apis: ["EC","Iovation"]
+- include_legend: true
+
+輸出要求：完整 PlantUML 檔案內容，使用 `package`、`database`、`artefact`、`cloud`、`queue`，並套用指定色碼與 legend。
+```
+
+### 範例 2：含多個服務的聚合
+```
+產生架構圖：
+- Trigger Layer: ScheduleStation
+- Ingestion Collectors: EC, Iovation, OptaFeed, RiskDataset, Scout, IMG（共 6 個，需聚合）
+- Realtime: StreamService
+- Processing: CSVGenerator
+- Delivery: Uploader
+- 永續性：Redis, MongoDB
+- 訊息總線：Foundation Bus
+- 包含 legend
+```
+
+### 範例 3：模糊輸入需澄清
+```
+"我想畫一個有 API 和資料庫的架構圖"
+```
+→ 回應：「請問有哪些服務群組？每個群組內有哪些具體服務？以及是否需要區分 Schedule / Ingestion / Realtime / Processing / Delivery 等類型？」
